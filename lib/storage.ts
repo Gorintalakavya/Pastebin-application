@@ -1,4 +1,4 @@
-import { kv } from '@vercel/kv';
+import { createClient } from '@vercel/kv';
 import { v4 as uuidv4 } from 'uuid';
 import fs from 'fs/promises';
 import path from 'path';
@@ -14,7 +14,12 @@ export interface PasteData {
 }
 
 // Environment Check
-const hasKv = process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN;
+const kvUrl = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+const kvToken = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+const hasKv = !!(kvUrl && kvToken);
+
+const kv = hasKv ? createClient({ url: kvUrl!, token: kvToken! }) : null;
+
 const LOCAL_DB_PATH = path.join(process.cwd(), 'local_db.json');
 
 // --- Helper for Local Store ---
@@ -63,7 +68,7 @@ export const createPaste = async (
     view_count: 0
   };
 
-  if (hasKv) {
+  if (kv) {
     const key = `paste:${id}`;
     const viewsKey = `paste:${id}:views`;
     const pipeline = kv.multi();
@@ -87,7 +92,7 @@ export const createPaste = async (
 };
 
 export const getPaste = async (id: string): Promise<{ data: PasteData | null; views: number }> => {
-  if (hasKv) {
+  if (kv) {
     const key = `paste:${id}`;
     const viewsKey = `paste:${id}:views`;
 
@@ -114,7 +119,7 @@ export const getPaste = async (id: string): Promise<{ data: PasteData | null; vi
 };
 
 export const incrementView = async (id: string): Promise<number> => {
-  if (hasKv) {
+  if (kv) {
     return await kv.incr(`paste:${id}:views`);
   } else {
     // Local Fallback
@@ -129,7 +134,7 @@ export const incrementView = async (id: string): Promise<number> => {
 };
 
 export const deletePaste = async (id: string): Promise<void> => {
-  if (hasKv) {
+  if (kv) {
     await kv.del(`paste:${id}`);
     await kv.del(`paste:${id}:views`);
   } else {
